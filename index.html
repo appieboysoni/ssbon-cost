@@ -988,7 +988,7 @@ body:not(.authed) > header, body:not(.authed) > nav, body:not(.authed) > main{vi
       <div class="tbl-wrap"><table class="pp-tbl" id="ppGrid"></table></div>
       <div class="btn-row" id="ppActions"></div>
       <div class="fg" id="ppCommentWrap" style="margin-top:8px;max-width:520px;display:none">
-        <label for="ppComment">결재 의견 (반려·결재 취소 시 필수 — 변경 이력에 남음)</label><input id="ppComment" autocomplete="off">
+        <label for="ppComment">결재 의견 (반려 시 필수)</label><input id="ppComment" autocomplete="off">
       </div>
       <div class="auth-msg" id="ppMsg" style="margin-top:6px"></div>
       <div id="ppRevs"></div>
@@ -6021,7 +6021,7 @@ window.ppApprOpen = (monday, act) => {
   const order = ppAllProducts().map(p => p.id);
   const ids = Object.keys(rows).sort((a,b) => order.indexOf(a)-order.indexOf(b));
   const totKg = ids.reduce((a,id) => a+rows[id].kg, 0);
-  const needC = act==='reject' || act==='cancel', view = act==='view';
+  const needC = act==='reject', view = act==='view', noInput = view || act==='cancel';
   let box = document.getElementById('ppApprBox');
   if(!box){ box = document.createElement('div'); box.id = 'ppApprBox';
     box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px';
@@ -6033,7 +6033,8 @@ window.ppApprOpen = (monday, act) => {
     <table class="pp-tbl" style="width:100%"><thead><tr><th>제품</th><th>생산일</th><th>수량 (ERP 단위)</th><th>원육 (kg)</th></tr></thead><tbody>
       ${ids.map(id => `<tr><td class="l">${authEsc(ppShortName(id))}</td><td class="c">${rows[id].days.join('·')}</td><td class="num">${ppFmt(rows[id].q)}</td><td class="num">${ppFmt(rows[id].kg,1)}</td></tr>`).join('') || '<tr><td colspan="4" class="c">계획 수량 없음</td></tr>'}
       <tr style="font-weight:700"><td class="l" colspan="3">원육 합계</td><td class="num">${ppFmt(totKg,1)}</td></tr></tbody></table>
-    ${view ? '' : `<div class="fg" style="margin-top:10px"><label for="ppApprComment">${needC ? (act==='cancel' ? '결재 취소 사유 (필수 — 변경 이력에 남음)' : '반려 사유 (필수)') : '의견 (선택)'}</label><input id="ppApprComment" autocomplete="off"></div>`}
+    ${act==='cancel' ? '<div style="margin-top:10px;font-size:12px;color:#666">결재를 취소하면 작성중으로 돌아가고 결재란이 비워집니다. 취소 전 계획은 변경 이력에 남습니다.</div>' : ''}
+    ${noInput ? '' : `<div class="fg" style="margin-top:10px"><label for="ppApprComment">${needC ? '반려 사유 (필수)' : '의견 (선택)'}</label><input id="ppApprComment" autocomplete="off"></div>`}
     <div class="auth-msg" id="ppApprMsg" style="margin-top:4px"></div>
     <div class="btn-row" style="margin-top:10px;justify-content:flex-end">
       <button class="btn" type="button" onclick="document.getElementById('ppApprBox').remove()">닫기</button>
@@ -6041,7 +6042,7 @@ window.ppApprOpen = (monday, act) => {
   const inp = document.getElementById('ppApprComment'); if(inp && inp.focus) inp.focus();
 };
 window.ppApprGo = async (monday, act) => {
-  const comment = document.getElementById('ppApprComment').value.trim();
+  const inp = document.getElementById('ppApprComment'), comment = inp ? inp.value.trim() : '';
   const msgEl = document.getElementById('ppApprMsg');
   const ok = await ppAct(act, { id: monday, comment, msg: t => { msgEl.textContent = t; }, keepWeek: true });
   if(ok){ const b = document.getElementById('ppApprBox'); if(b) b.remove(); }
@@ -6274,7 +6275,7 @@ function ppUpdateTotals(){
 // 결재 규칙 (2026-10-07 확정)
 //  결재 요청: 누구나 / 팀장 결재·반려: 팀장 계정 / 본부장 승인·반려: 본부장 계정
 //  결재 취소: 팀장 결재 전 → 작성자, 본부장 결재 전 → 팀장, 결재 완료 후 → 본부장
-//  취소할 때는 사유 필수, 취소 전 계획(수량·메모·기준값·결재자)을 revisions에 남김
+//  취소 사유는 받지 않음(2026-12-01 본부장 요청으로 삭제), 취소 전 계획(수량·메모·기준값·결재자)을 revisions에 남김
 function ppCanCancel(w){
   if(!w || !authMe) return false;
   const st = ppStatus(w), r = ppRole();
@@ -6300,7 +6301,7 @@ function ppRenderActions(){
       btn.push(`<button class="btn btn-bad" type="button" onclick="ppAct('reject')">반려</button>`); needComment = true;
     }
     if(ppCanCancel(w)){
-      btn.push(`<button class="btn btn-warn" type="button" onclick="ppAct('cancel')">결재 취소</button>`); needComment = true;
+      btn.push(`<button class="btn btn-warn" type="button" onclick="ppAct('cancel')">결재 취소</button>`);
     }
   } else if(ppCanWrite()){
     btn.push(`<button class="btn btn-primary" type="button" onclick="ppSaveFacts()">${pp.mode==='ship'?'출고 저장':'실적 저장'}</button>`);
@@ -6361,7 +6362,7 @@ window.ppAct = async (act, opts) => {
   opts = opts || {};
   const id = opts.id || pp.weekId, comment = opts.comment!=null ? opts.comment : document.getElementById('ppComment').value.trim();
   const ppMsg = opts.msg || window._ppMsgDefault;
-  if((act==='reject' || act==='cancel') && !comment){ ppMsg(act==='cancel' ? '결재 취소 사유를 입력하세요. 변경 이력에 남습니다.' : '반려 사유를 입력하세요.'); return false; }
+  if(act==='reject' && !comment){ ppMsg('반려 사유를 입력하세요.'); return false; }
   try{
     const cur = await ppFresh(id);
     if(!cur){ ppMsg('저장된 계획이 없습니다.'); return false; }
@@ -6373,13 +6374,14 @@ window.ppAct = async (act, opts) => {
       patch = { status:'draft', leader:null, director:null, lastReject:{ by:authMe.name, comment, at:now } }; label = '반려'; }
     else if(act==='cancel' && ppCanCancel(cur)){
       const revs = cur.revisions || [];
-      const rec = { no: revs.length+1, at:now, by:authMe.name, uid:authMe.id, role:authMe.role, reason:comment, statusBefore:st,
+      const rec = { no: revs.length+1, at:now, by:authMe.name, uid:authMe.id, role:authMe.role, statusBefore:st,
         plan: cur.plan||{}, memo: cur.memo||[], snap: cur.snap||{}, writer: cur.writer||null, leader: cur.leader||null, director: cur.director||null };
       patch = { status:'draft', writer:null, leader:null, director:null, lastReject:null, revisions: revs.concat([rec]) };
       label = `결재 취소 (${ST_LABEL[st]} 상태에서)`;
     }
+    const histComment = act==='cancel' ? '' : comment;
     if(!patch){ pp.weeks[id] = cur; ppRenderAll(); ppMsg('지금 상태에서는 할 수 없는 작업입니다. 화면을 새로 불러왔습니다.'); return false; }
-    const data = { ...cur, ...patch, updatedAt:now, updatedBy:authMe.name, history: ppHist(cur, label, comment) };
+    const data = { ...cur, ...patch, updatedAt:now, updatedBy:authMe.name, history: ppHist(cur, label, histComment) };
     await setDoc(doc(db, PP_WEEKS, id), data);
     pp.weeks[id] = data;
     // 본부장 승인 = 확정 → 다음 주(계획 작성할 주)로 이동
@@ -6410,7 +6412,7 @@ function ppRenderRevisions(){
     const diff = ppRevisionDiff(rv, next, w.monday);
     const nextLabel = revs[idx+1] ? `${idx+2}차 취소 전 계획` : '현재 계획';
     const approvers = ['writer','leader','director'].map(k => rv[k] ? `${{writer:'작성',leader:'팀장',director:'본부장'}[k]} ${authEsc(rv[k].name)}` : '').filter(Boolean).join(' · ');
-    return `<details class="pp-rev"><summary><b>${rv.no}차</b> · ${fmtDT(rv.at)} · ${authEsc(rv.by)}(${ROLE_LABEL[rv.role]||rv.role}) 결재 취소 · 취소 전 상태: ${ST_LABEL[rv.statusBefore]||rv.statusBefore} · 사유: <b>${authEsc(rv.reason)}</b></summary>
+    return `<details class="pp-rev"><summary><b>${rv.no}차</b> · ${fmtDT(rv.at)} · ${authEsc(rv.by)}(${ROLE_LABEL[rv.role]||rv.role}) 결재 취소 · 취소 전 상태: ${ST_LABEL[rv.statusBefore]||rv.statusBefore}${rv.reason ? ` · 사유: <b>${authEsc(rv.reason)}</b>` : ''}</summary>
       <div class="pp-rev-body">취소 전 결재: ${approvers || '—'}<br>
       <b>취소 전 → ${nextLabel}</b> ${diff.length ? '<br>'+diff.map(authEsc).join('<br>') : ' : 수량 변경 없음'}</div></details>`;
   }).join('');
